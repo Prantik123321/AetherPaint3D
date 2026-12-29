@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 env:
-  VCPKG_COMMIT: 9eec002df1cd109f8f104cd966a763daf9751489
-  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
+  VCPKG_COMMIT: bf8c3105149b710563c4aaadd33716386ca6213d
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\\.vcpkg-cache
 
 jobs:
   build:
@@ -30,12 +30,12 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
-          git init C:\vc
-          git -C C:\vc fetch --depth 1 https://github.com/microsoft/vcpkg $env:VCPKG_COMMIT
-          git -C C:\vc checkout FETCH_HEAD
-          C:\vc\bootstrap-vcpkg.bat -disableMetrics
+          git init C:\\vc
+          git -C C:\\vc fetch --depth 1 https://github.com/microsoft/vcpkg $env:VCPKG_COMMIT
+          git -C C:\\vc checkout FETCH_HEAD
+          C:\\vc\\bootstrap-vcpkg.bat -disableMetrics
           if ($LASTEXITCODE) { throw "vcpkg bootstrap failed" }
-          "VCPKG_ROOT=C:\vc" >> $env:GITHUB_ENV
+          "VCPKG_ROOT=C:\\vc" >> $env:GITHUB_ENV
 
       - name: Configure
         run: cmake --preset windows-release
