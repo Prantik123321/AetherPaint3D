@@ -319,7 +319,7 @@ void Viewport::paintGL() {
     glActiveTexture(GL_TEXTURE8);
     glBindTexture(GL_TEXTURE_2D, envTex_);
 
-    if (env.visible && view == 0) {
+    if (env.visible) {
         sky_->bind();
         glUniformMatrix4fv(sky_->uniformLocation("invViewProj"), 1, GL_FALSE, glm::value_ptr(glm::inverse(vp)));
         sky_->setUniformValue("envMap", 8);
