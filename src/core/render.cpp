@@ -65,15 +65,16 @@ void Environment::load() {
         static const std::vector<uint8_t> embedded = [] {
             constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
             std::vector<uint8_t> out;
-            int value = 0, bits = -8;
+            uint32_t value = 0;
+            int bits = -8;
             for (unsigned char c : detail::kSunflowersHdrBase64) {
                 if (c == '=') break;
                 const size_t at = alphabet.find(char(c));
                 if (at == std::string_view::npos) continue;
-                value = (value << 6) | int(at);
+                value = (value << 6) | uint32_t(at);
                 bits += 6;
                 if (bits >= 0) {
-                    out.push_back(uint8_t((value >> bits) & 255));
+                    out.push_back(uint8_t((value >> bits) & 255u));
                     bits -= 8;
                 }
             }
