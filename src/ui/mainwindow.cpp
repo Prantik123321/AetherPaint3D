@@ -526,7 +526,7 @@ void MainWindow::buildActions() {
         QObject::connect(a, &QAction::toggled, this, fn);
     };
     toggle("Wireframe", QKeySequence("W"), false, [this](bool v) { viewport_->wireframe = v; viewport_->update(); });
-    toggle("Grid and axes", QKeySequence("G"), true, [this](bool v) { viewport_->grid = v; viewport_->update(); });
+    toggle("Grid and axes", QKeySequence("Ctrl+G"), true, [this](bool v) { viewport_->grid = v; viewport_->update(); });
     toggle("Show UV overlaps", {}, false, [this](bool v) { uv_->showOverlaps = v; uv_->update(); });
     act(view, "Viewport background…", {}, [this] {
         const QColor c = QColorDialog::getColor(viewport_->background, this);
@@ -545,7 +545,7 @@ void MainWindow::buildActions() {
         QMessageBox::information(this, "Controls",
             "Left drag: paint\nRight drag, Alt+drag or Space+drag: orbit\nMiddle drag or Shift+right drag: pan\n"
             "Wheel / two-finger scroll: zoom\nCtrl+click with the Clone brush: set source\n[ and ]: brush size\n"
-            "F: focus, Home: reset camera, O: orthographic, W: wireframe, G: grid");
+            "F: focus, Home: reset camera, O: orthographic, W: wireframe, Ctrl+G: grid, G then drag: move, X/Y/Z: constrain move");
     });
     act(help, "About", {}, [this] {
         QMessageBox::about(this, "AetherPaint3D", "AetherPaint3D 0.1.0\nNative C++20 texture painting.\nBuilt with Qt (LGPLv3), Assimp, GLM and stb.");
