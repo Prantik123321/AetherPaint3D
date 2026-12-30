@@ -22,7 +22,7 @@ static const char* kMeshFs = R"(#version 330 core
 in vec3 P; in vec3 N; in vec2 UV; in vec4 T;
 out vec4 frag;
 uniform sampler2D tex[8];   // base rough metal normal height ao opacity emissive
-uniform sampler2D envMap; uniform sampler2D shadowMap; uniform mat4 lightVP; uniform int hasShadow;
+uniform sampler2D envMap; uniform sampler2D shadowMap; uniform mat4 lightVP; uniform int hasShadow, shadowLightIndex;
 uniform vec3 eye; uniform int view; uniform float exposure, envRot, envIntensity, envLods;
 uniform int lightCount; uniform int lightType[8]; uniform vec3 lightPos[8]; uniform vec3 lightColor[8];
 uniform float lightAngle[8];
@@ -94,7 +94,7 @@ void main(){
       float D=a2/(PI*dd*dd);
       float g1=2.0*nv/(nv+sqrt(a2+(1.0-a2)*nv*nv)), g2=2.0*nl/(nl+sqrt(a2+(1.0-a2)*nl*nl));
       vec3 Fr=f0+(1.0-f0)*pow(1.0-vh,5.0);
-      float visibility=(hasShadow==1 && i==0 && lightType[i]==0) ? shadowVisibility(P,n,L) : 1.0;
+      float visibility=(hasShadow==1 && i==shadowLightIndex && lightType[i]==0) ? shadowVisibility(P,n,L) : 1.0;
       color += (Fr*(D*g1*g2/(4.0*nv*nl)) + (1.0-Fr)*(1.0-metal)*base/PI)*nl*lightColor[i]*fall*visibility;
     }
     color *= exp2(exposure);
@@ -504,6 +504,7 @@ void Viewport::paintGL() {
     mesh_->setUniformValue("envMap", 8);
     mesh_->setUniformValue("shadowMap",9);
     mesh_->setUniformValue("hasShadow",shadowReady_ && shadowLight>=0 ? 1 : 0);
+    mesh_->setUniformValue("shadowLightIndex",shadowLight);
     glUniformMatrix4fv(mesh_->uniformLocation("lightVP"),1,GL_FALSE,glm::value_ptr(lightVP));
     glUniform3fv(mesh_->uniformLocation("eye"), 1, &eye.x);
     mesh_->setUniformValue("view", view);
