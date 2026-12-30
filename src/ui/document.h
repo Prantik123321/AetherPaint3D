@@ -4,7 +4,7 @@
 
 #include <QString>
 #include <deque>
-#include <functional>
+#include <functional>\n#include <optional>
 
 namespace ap {
 
@@ -56,7 +56,7 @@ struct Document {
         redo_.clear();
         modified = true;
     }
-    void clearHistory() { undo_.clear(); redo_.clear(); }
+    void checkpointMesh() {\n        undo_.push_back({set, textures().layers, textures().nextId, project.mesh});\n        while (int(undo_.size()) > undoLimit) undo_.pop_front();\n        redo_.clear();\n        modified = true;\n    }\n    void clearHistory() { undo_.clear(); redo_.clear(); }
     bool undo() { return step(undo_, redo_); }
     bool redo() { return step(redo_, undo_); }
 
@@ -71,7 +71,7 @@ struct Document {
     }
 
 private:
-    struct State { int set; std::vector<Layer> layers; uint64_t nextId; };
+    struct State { int set; std::vector<Layer> layers; uint64_t nextId; std::optional<Mesh> mesh; };
     bool step(std::deque<State>& from, std::deque<State>& to) {
         if (from.empty() || painter.active()) return false;
         State s = std::move(from.back());
