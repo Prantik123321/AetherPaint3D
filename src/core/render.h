@@ -30,7 +30,7 @@ struct Light {
 
 const std::vector<std::string>& environmentPresetNames();
 struct Environment {
-    int preset = 0;
+    int preset = 4;
     std::string hdrPath; // UTF-8; overrides the preset when set
     std::shared_ptr<ImageF> image;
     float rotation = 0, intensity = 1;
