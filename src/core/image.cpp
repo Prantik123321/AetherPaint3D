@@ -95,6 +95,19 @@ ImageF loadHdr(const fs::path& p) {
     return img;
 }
 
+ImageF loadHdrMemory(const uint8_t* data, size_t size) {
+    if (!data || size == 0 || size > size_t(std::numeric_limits<int>::max()))
+        throw std::runtime_error("Invalid embedded HDR image data");
+    int w = 0, h = 0, n = 0;
+    std::unique_ptr<float, void (*)(void*)> decoded(
+        stbi_loadf_from_memory(data, int(size), &w, &h, &n, 3), stbi_image_free);
+    if (!decoded || w <= 0 || h <= 0 || w > 8192 || h > 8192)
+        throw std::runtime_error("Cannot decode embedded Sunflowers HDR environment");
+    ImageF img(w, h);
+    std::memcpy(img.px.data(), decoded.get(), size_t(w) * size_t(h) * sizeof(glm::vec3));
+    return img;
+}
+
 static void append(void* ctx, void* data, int n) {
     auto* out = static_cast<std::vector<uint8_t>*>(ctx);
     const auto* b = static_cast<const uint8_t*>(data);
