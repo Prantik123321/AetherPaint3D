@@ -60,8 +60,8 @@ private:
     void cleanup();
 
     Document& doc_;
-    std::unique_ptr<QOpenGLShaderProgram> mesh_, sky_, line_;
-    GLuint vao_ = 0, vbo_ = 0, ebo_ = 0, lineVao_ = 0, lineVbo_ = 0, emptyVao_ = 0, envTex_ = 0;
+    std::unique_ptr<QOpenGLShaderProgram> mesh_, sky_, line_, ground_;
+    GLuint vao_ = 0, vbo_ = 0, ebo_ = 0, lineVao_ = 0, lineVbo_ = 0, emptyVao_ = 0, envTex_ = 0, groundVao_ = 0, groundVbo_ = 0;
     std::vector<std::array<GLuint, ChannelCount>> textures_;
     std::vector<std::pair<uint32_t, uint32_t>> matRanges_, partRanges_; // first index, count
     std::vector<uint32_t> matOfPart_;
