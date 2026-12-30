@@ -1,4 +1,7 @@
 #include "render.h"
+#include "default_environment.h"
+
+#include <string_view>
 #include "noise.h"
 
 #include <cmath>
@@ -49,13 +52,34 @@ void Camera::frame(const Mesh& m) {
 }
 
 const std::vector<std::string>& environmentPresetNames() {
-    static const std::vector<std::string> n = {"Studio", "Daylight Sky", "Sunset", "Night"};
+    static const std::vector<std::string> n = {"Studio", "Daylight Sky", "Sunset", "Night", "Sunflowers Puresky"};
     return n;
 }
 
 void Environment::load() {
     if (!hdrPath.empty()) {
         image = std::make_shared<ImageF>(loadHdr(pathFromUtf8(hdrPath)));
+        return;
+    }
+    if (preset == 4) {
+        static const std::vector<uint8_t> embedded = [] {
+            constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            std::vector<uint8_t> out;
+            int value = 0, bits = -8;
+            for (unsigned char c : detail::kSunflowersHdrBase64) {
+                if (c == '=') break;
+                const size_t at = alphabet.find(char(c));
+                if (at == std::string_view::npos) continue;
+                value = (value << 6) | int(at);
+                bits += 6;
+                if (bits >= 0) {
+                    out.push_back(uint8_t((value >> bits) & 255));
+                    bits -= 8;
+                }
+            }
+            return out;
+        }();
+        image = std::make_shared<ImageF>(loadHdrMemory(embedded.data(), embedded.size()));
         return;
     }
     auto img = std::make_shared<ImageF>(256, 128);
