@@ -7,6 +7,7 @@
 #include <QTabletEvent>
 #include <cmath>
 #include <glm/gtc/type_ptr.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 namespace ap {
 
@@ -21,7 +22,7 @@ static const char* kMeshFs = R"(#version 330 core
 in vec3 P; in vec3 N; in vec2 UV; in vec4 T;
 out vec4 frag;
 uniform sampler2D tex[8];   // base rough metal normal height ao opacity emissive
-uniform sampler2D envMap;
+uniform sampler2D envMap; uniform sampler2D shadowMap; uniform mat4 lightVP; uniform int hasShadow;
 uniform vec3 eye; uniform int view; uniform float exposure, envRot, envIntensity, envLods;
 uniform int lightCount; uniform int lightType[8]; uniform vec3 lightPos[8]; uniform vec3 lightColor[8];
 uniform float lightAngle[8];
@@ -32,6 +33,19 @@ vec3 env(vec3 d, float lod){
   float u = atan(d.x,-d.z)/(2.0*PI)+0.5+envRot;
   float v = acos(clamp(d.y,-1.0,1.0))/PI;
   return textureLod(envMap, vec2(u,v), lod).rgb*envIntensity;
+}
+float shadowVisibility(vec3 worldPos, vec3 normal, vec3 lightDir){
+  vec4 clip=lightVP*vec4(worldPos,1.0);
+  vec3 q=clip.xyz/clip.w*0.5+0.5;
+  if(q.z>1.0 || q.z<0.0 || any(lessThan(q.xy,vec2(0.0))) || any(greaterThan(q.xy,vec2(1.0)))) return 1.0;
+  float bias=max(0.0007*(1.0-dot(normal,lightDir)),0.00012);
+  vec2 texel=1.0/vec2(textureSize(shadowMap,0));
+  float visible=0.0;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    float depth=texture(shadowMap,q.xy+vec2(x,y)*texel).r;
+    visible += q.z-bias <= depth ? 1.0 : 0.0;
+  }
+  return visible/9.0;
 }
 void main(){
   if(flatColor==1){ frag=vec4(1.0,0.62,0.15,1.0); return; }
@@ -80,7 +94,8 @@ void main(){
       float D=a2/(PI*dd*dd);
       float g1=2.0*nv/(nv+sqrt(a2+(1.0-a2)*nv*nv)), g2=2.0*nl/(nl+sqrt(a2+(1.0-a2)*nl*nl));
       vec3 Fr=f0+(1.0-f0)*pow(1.0-vh,5.0);
-      color += (Fr*(D*g1*g2/(4.0*nv*nl)) + (1.0-Fr)*(1.0-metal)*base/PI)*nl*lightColor[i]*fall;
+      float visibility=(hasShadow==1 && i==0 && lightType[i]==0) ? shadowVisibility(P,n,L) : 1.0;
+      color += (Fr*(D*g1*g2/(4.0*nv*nl)) + (1.0-Fr)*(1.0-metal)*base/PI)*nl*lightColor[i]*fall*visibility;
     }
     color *= exp2(exposure);
     color = (color*(2.51*color+0.03))/(color*(2.43*color+0.59)+0.14);
@@ -116,6 +131,13 @@ uniform mat4 mvp; out vec3 c; void main(){ c=aColor; gl_Position=mvp*vec4(aPos,1
 static const char* kLineFs = R"(#version 330 core
 in vec3 c; out vec4 frag; void main(){ frag=vec4(c,1.0); })";
 
+static const char* kDepthVs = R"(#version 330 core
+layout(location=0) in vec3 aPos;
+uniform mat4 lightVP;
+void main(){ gl_Position=lightVP*vec4(aPos,1.0); })";
+static const char* kDepthFs = R"(#version 330 core
+void main(){ })";
+
 static const char* kGroundVs = R"(#version 330 core
 layout(location=0) in vec3 aPos;
 uniform mat4 mvp;
@@ -124,8 +146,10 @@ void main(){ P=aPos; gl_Position=mvp*vec4(aPos,1.0); })";
 
 static const char* kGroundFs = R"(#version 330 core
 in vec3 P; out vec4 frag;
-uniform sampler2D envMap;
-uniform vec3 eye, shadowCenter;
+uniform sampler2D envMap, shadowMap;
+uniform mat4 lightVP;
+uniform int hasShadow;
+uniform vec3 eye, shadowCenter, shadowLightDir;
 uniform vec2 shadowRadius;
 uniform float envRot, envIntensity, exposure;
 const float PI=3.14159265;
@@ -133,6 +157,19 @@ vec3 env(vec3 d, float lod){
   float u=atan(d.x,-d.z)/(2.0*PI)+0.5+envRot;
   float v=acos(clamp(d.y,-1.0,1.0))/PI;
   return textureLod(envMap,vec2(u,v),lod).rgb*envIntensity;
+}
+float shadowVisibility(vec3 worldPos, vec3 normal, vec3 lightDir){
+  vec4 clip=lightVP*vec4(worldPos,1.0);
+  vec3 q=clip.xyz/clip.w*0.5+0.5;
+  if(q.z>1.0 || q.z<0.0 || any(lessThan(q.xy,vec2(0.0))) || any(greaterThan(q.xy,vec2(1.0)))) return 1.0;
+  float bias=max(0.0007*(1.0-dot(normal,lightDir)),0.00012);
+  vec2 texel=1.0/vec2(textureSize(shadowMap,0));
+  float visible=0.0;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    float depth=texture(shadowMap,q.xy+vec2(x,y)*texel).r;
+    visible += q.z-bias <= depth ? 1.0 : 0.0;
+  }
+  return visible/9.0;
 }
 void main(){
   vec3 N=vec3(0.0,1.0,0.0), V=normalize(eye-P);
@@ -142,7 +179,8 @@ void main(){
   vec2 q=(P.xz-shadowCenter.xz)/max(shadowRadius,vec2(0.001));
   float contact=exp(-dot(q,q)*3.2);
   float nearContact=exp(-dot(q,q)*18.0);
-  vec3 color=(diffuse+spec)*(1.0-0.38*contact-0.22*nearContact);
+  float mapped=hasShadow==1 ? shadowVisibility(P,N,normalize(shadowLightDir)) : 1.0;
+  vec3 color=(diffuse+spec)*(1.0-0.38*contact-0.22*nearContact)*mix(0.24,1.0,mapped);
   vec2 cell=abs(fract(P.xz*0.5)-0.5);
   vec2 fw=fwidth(P.xz*0.5);
   float line=1.0-min(min(cell.x/max(fw.x,1e-5),cell.y/max(fw.y,1e-5)),1.0);
@@ -173,6 +211,8 @@ void Viewport::cleanup() {
     makeCurrent();
     for (auto& set : textures_) glDeleteTextures(ChannelCount, set.data());
     glDeleteTextures(1, &envTex_);
+    glDeleteTextures(1, &shadowTex_);
+    glDeleteFramebuffers(1, &shadowFbo_);
     const GLuint buffers[] = {vbo_, ebo_, lineVbo_, groundVbo_};
     glDeleteBuffers(4, buffers);
     const GLuint arrays[] = {vao_, lineVao_, emptyVao_, groundVao_};
@@ -182,6 +222,7 @@ void Viewport::cleanup() {
     sky_.reset();
     line_.reset();
     ground_.reset();
+    depth_.reset();
     doneCurrent();
     ok_ = false;
 }
@@ -206,7 +247,8 @@ void Viewport::initializeGL() {
     sky_ = build(kSkyVs, kSkyFs);
     line_ = build(kLineVs, kLineFs);
     ground_ = build(kGroundVs, kGroundFs);
-    ok_ = mesh_ && sky_ && line_ && ground_;
+    depth_ = build(kDepthVs, kDepthFs);
+    ok_ = mesh_ && sky_ && line_ && ground_ && depth_;
     if (ok_) {
         glGenVertexArrays(1, &vao_);
         glGenVertexArrays(1, &lineVao_);
@@ -217,6 +259,22 @@ void Viewport::initializeGL() {
         glGenBuffers(1, &ebo_);
         glGenBuffers(1, &lineVbo_);
         glGenTextures(1, &envTex_);
+        glGenTextures(1, &shadowTex_);
+        glGenFramebuffers(1, &shadowFbo_);
+        glBindTexture(GL_TEXTURE_2D, shadowTex_);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 512, 512, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+        const float border[] = {1,1,1,1};
+        glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
+        glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadowTex_, 0);
+        glDrawBuffer(GL_NONE);
+        glReadBuffer(GL_NONE);
+        shadowReady_ = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
         meshDirty_ = texturesDirty_ = envDirty_ = true;
     }
     if (onReady) onReady();
@@ -373,6 +431,36 @@ void Viewport::paintGL() {
     }
 
 
+    // Render a 512px directional shadow map once per viewport frame.
+    int shadowLight = -1;
+    for (int i=0;i<int(doc_.project.lights.size());++i)
+        if (doc_.project.lights[size_t(i)].type==LightType::Directional) { shadowLight=i; break; }
+    glm::mat4 lightVP(1.0f);
+    glm::vec3 shadowDir(0,1,0);
+    if (shadowReady_ && shadowLight>=0) {
+        glm::vec3 lo,hi; doc_.project.mesh.bounds(lo,hi);
+        const glm::vec3 center=(lo+hi)*0.5f;
+        const float radius=std::max(glm::length(hi-lo)*1.35f,1.0f);
+        shadowDir=glm::normalize(doc_.project.lights[size_t(shadowLight)].pos);
+        const glm::vec3 up=std::abs(glm::dot(shadowDir,glm::vec3(0,1,0)))>0.96f ? glm::vec3(0,0,1) : glm::vec3(0,1,0);
+        const glm::mat4 lightView=glm::lookAt(center+shadowDir*radius*2.5f,center,up);
+        const glm::mat4 lightProj=glm::ortho(-radius,radius,-radius,radius,0.1f,radius*5.0f);
+        lightVP=lightProj*lightView;
+        glBindFramebuffer(GL_FRAMEBUFFER,shadowFbo_);
+        glViewport(0,0,512,512);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glEnable(GL_DEPTH_TEST);
+        depth_->bind();
+        glUniformMatrix4fv(depth_->uniformLocation("lightVP"),1,GL_FALSE,glm::value_ptr(lightVP));
+        glBindVertexArray(vao_);
+        glDrawElements(GL_TRIANGLES,GLsizei(doc_.project.mesh.idx.size()),GL_UNSIGNED_INT,nullptr);
+        glBindVertexArray(0);
+        glBindFramebuffer(GL_FRAMEBUFFER,defaultFramebufferObject());
+        glViewport(0,0,int(width()*devicePixelRatioF()),int(height()*devicePixelRatioF()));
+    }
+    glActiveTexture(GL_TEXTURE9);
+    glBindTexture(GL_TEXTURE_2D,shadowTex_);
+
     // A persistent PBR floor is drawn in every workspace and viewport channel.
     // Its soft contact occlusion keeps the model visually grounded on low-end GPUs.
     glm::vec3 floorLo, floorHi;
@@ -395,6 +483,10 @@ void Viewport::paintGL() {
                 std::max((floorHi.x-floorLo.x)*0.72f,0.18f),
                 std::max((floorHi.z-floorLo.z)*0.72f,0.18f));
     ground_->setUniformValue("envMap",8);
+    ground_->setUniformValue("shadowMap",9);
+    ground_->setUniformValue("hasShadow",shadowReady_ && shadowLight>=0 ? 1 : 0);
+    glUniformMatrix4fv(ground_->uniformLocation("lightVP"),1,GL_FALSE,glm::value_ptr(lightVP));
+    glUniform3fv(ground_->uniformLocation("shadowLightDir"),1,&shadowDir.x);
     ground_->setUniformValue("envRot",env.rotation/360.f);
     ground_->setUniformValue("envIntensity",env.intensity);
     ground_->setUniformValue("exposure",exposure);
@@ -410,6 +502,9 @@ void Viewport::paintGL() {
     glUniformMatrix4fv(mesh_->uniformLocation("mvp"), 1, GL_FALSE, glm::value_ptr(vp));
     for (int c = 0; c < ChannelCount; ++c) mesh_->setUniformValue(qPrintable(QString("tex[%1]").arg(c)), c);
     mesh_->setUniformValue("envMap", 8);
+    mesh_->setUniformValue("shadowMap",9);
+    mesh_->setUniformValue("hasShadow",shadowReady_ && shadowLight>=0 ? 1 : 0);
+    glUniformMatrix4fv(mesh_->uniformLocation("lightVP"),1,GL_FALSE,glm::value_ptr(lightVP));
     glUniform3fv(mesh_->uniformLocation("eye"), 1, &eye.x);
     mesh_->setUniformValue("view", view);
     mesh_->setUniformValue("exposure", exposure);
@@ -475,6 +570,8 @@ void Viewport::paintGL() {
         drawLines(g, vp);
     }
     glBindVertexArray(0);
+    glActiveTexture(GL_TEXTURE9);
+    glBindTexture(GL_TEXTURE_2D,0);
     glActiveTexture(GL_TEXTURE0);
 }
 
