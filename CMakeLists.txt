@@ -17,7 +17,8 @@ else()
 endif()
 
 find_package(assimp CONFIG REQUIRED)
-find_package(glm CONFIG REQUIRED)\nfind_package(OpenEXR CONFIG REQUIRED)
+find_package(glm CONFIG REQUIRED)
+find_package(OpenEXR CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 find_path(STB_INCLUDE_DIR stb_image.h PATH_SUFFIXES stb REQUIRED)
 
