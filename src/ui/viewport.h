@@ -45,7 +45,7 @@ protected:
     void leaveEvent(QEvent*) override;
 
 private:
-    enum class Drag { None, Paint, Orbit, Pan };
+    enum class Drag { None, Paint, Orbit, Pan, Move };
     void press(QPointF p, Qt::MouseButton button, Qt::KeyboardModifiers mods, float pressure);
     void drag(QPointF p, float pressure);
     void release();
@@ -67,7 +67,7 @@ private:
     std::vector<uint32_t> matOfPart_;
     std::vector<std::pair<Rect, uint32_t>> dirty_;
     bool shadowReady_ = false;
-    bool ok_ = false, meshDirty_ = true, texturesDirty_ = true, envDirty_ = true, spaceDown_ = false, tablet_ = false;
+    bool ok_ = false, meshDirty_ = true, texturesDirty_ = true, envDirty_ = true, spaceDown_ = false, tablet_ = false;\n    bool moveArmed_ = false;\n    int moveAxis_ = -1; // -1 free, 0 X, 1 Y, 2 Z
     Drag drag_ = Drag::None;
     QPointF last_;
     float pressure_ = 1;
