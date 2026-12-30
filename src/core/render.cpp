@@ -256,8 +256,11 @@ RenderResult renderScene(const RenderScene& sc, const RenderSettings& s, std::at
     const vec3 eye = sc.camera.position(), fwd = glm::normalize(sc.camera.target - eye);
     const vec3 right = glm::normalize(glm::cross(fwd, vec3(0, 1, 0))), up = glm::cross(right, fwd);
     const float focus = s.focus > 0 ? s.focus : sc.camera.distance;
-    const unsigned threads = std::max(1u, std::thread::hardware_concurrency() > 2 ? std::thread::hardware_concurrency() - 1
-                                                                                : std::thread::hardware_concurrency());
+    // Keep one logical core free for the UI/driver on low-end machines.
+    // A small cap avoids oversubscribing older dual/quad-core laptops and
+    // reduces memory-bandwidth contention during interactive painting.
+    const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+    const unsigned threads = std::min(4u, std::max(1u, hw > 1 ? hw - 1 : 1u));
     for (int pass = 0; pass < s.samples && !cancel; ++pass) {
         std::atomic<int> nextRow{0};
         auto work = [&] {
