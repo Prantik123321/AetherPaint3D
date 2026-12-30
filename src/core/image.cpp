@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <limits>
 
 // Static: Assimp may carry its own copy of stb in static builds.
 #define STB_IMAGE_STATIC
