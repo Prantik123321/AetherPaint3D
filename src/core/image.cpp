@@ -5,7 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
-#include <limits>
+#include <limits>\n#include <OpenEXR/ImfRgbaFile.h>\n#include <OpenEXR/ImfArray.h>\n#include <Imath/ImathBox.h>
 
 // Static: Assimp may carry its own copy of stb in static builds.
 #define STB_IMAGE_STATIC
@@ -85,6 +85,26 @@ Image8 loadImage(const fs::path& p) {
 }
 
 ImageF loadHdr(const fs::path& p) {
+    if (ext(p) == ".exr") {
+        namespace exr = OPENEXR_IMF_NAMESPACE;
+        exr::RgbaInputFile file(pathUtf8(p).c_str());
+        const IMATH_NAMESPACE::Box2i window = file.dataWindow();
+        const int w = window.max.x - window.min.x + 1;
+        const int h = window.max.y - window.min.y + 1;
+        if (w <= 0 || h <= 0 || w > 8192 || h > 8192)
+            throw std::runtime_error("OpenEXR dimensions must be between 1 and 8192 pixels");
+        exr::Array2D<exr::Rgba> pixels;
+        pixels.resizeErase(h, w);
+        // OpenEXR's frame-buffer origin accounts for non-zero data-window offsets.
+        file.setFrameBuffer(&pixels[0][0] - window.min.x - window.min.y * w, 1, w);
+        file.readPixels(window.min.y, window.max.y);
+        ImageF image(w, h);
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+            const auto& p = pixels[y][x];
+            image.px[size_t(y) * w + x] = glm::vec3(float(p.r), float(p.g), float(p.b));
+        }
+        return image;
+    }
     const auto data = readFile(p);
     checkDimensions(data, p);
     int w = 0, h = 0, n = 0;
