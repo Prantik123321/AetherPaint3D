@@ -262,25 +262,43 @@ void MainWindow::buildDocks() {
         }
     });
 
-    // Assets: smart materials and environments
+    // Assets: selectable smart materials with an explicit Apply action.
     auto* assets = new QWidget;
     auto* av = new QVBoxLayout(assets);
-    av->addWidget(new QLabel("Smart materials (double-click)"));
+    av->addWidget(new QLabel("Smart materials"));
     auto* mats = new QListWidget;
+    mats->setSelectionMode(QAbstractItemView::SingleSelection);
     for (const auto& n : smartMaterialNames()) mats->addItem(qs(n));
-    av->addWidget(mats);
-    QObject::connect(mats, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* i) {
+    mats->setCurrentRow(0);
+    av->addWidget(mats, 1);
+    auto applySelectedMaterial = [this, mats] {
+        auto* item = mats->currentItem();
+        if (!item) {
+            doc_.say("Select a smart material first.");
+            return;
+        }
+        if (!doc_.project.mesh.hasUV) {
+            QMessageBox::information(this, "Smart material", "This model has no UV coordinates. Smart materials need a UV-mapped model.");
+            return;
+        }
         QApplication::setOverrideCursor(Qt::WaitCursor);
+        bool checkpointed = false;
         try {
             doc_.checkpoint();
-            applySmartMaterial(doc_.textures(), doc_.project.mesh, uint32_t(doc_.set), i->text().toStdString());
+            checkpointed = true;
+            applySmartMaterial(doc_.textures(), doc_.project.mesh, uint32_t(doc_.set), item->text().toStdString());
             doc_.selectTop();
             doc_.layersChanged();
+            doc_.say("Applied " + item->text() + ".");
         } catch (const std::exception& e) {
-            doc_.undo();
+            if (checkpointed) doc_.undo();
             fail("Smart material", e);
         }
         QApplication::restoreOverrideCursor();
+    };
+    addButton(av, "Apply selected material", applySelectedMaterial);
+    QObject::connect(mats, &QListWidget::itemDoubleClicked, this, [applySelectedMaterial](QListWidgetItem*) {
+        applySelectedMaterial();
     });
     addButton(av, "Save my material…", [this] {
         const QString f = QFileDialog::getSaveFileName(this, "Save material", "material.apmat", "Material (*.apmat)");
