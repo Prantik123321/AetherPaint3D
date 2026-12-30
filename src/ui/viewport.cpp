@@ -641,7 +641,7 @@ void Viewport::press(QPointF p, Qt::MouseButton button, Qt::KeyboardModifiers mo
     if (button == Qt::MiddleButton || (button == Qt::RightButton && (mods & Qt::ShiftModifier))) drag_ = Drag::Pan;
     else if (button == Qt::RightButton || (mods & Qt::AltModifier) || spaceDown_) drag_ = Drag::Orbit;
     else if (button == Qt::LeftButton && moveArmed_) {
-        doc_.checkpoint();
+        doc_.checkpointMesh();
         drag_ = Drag::Move;
         doc_.say(moveAxis_ < 0 ? "Move: free axis. Press X, Y or Z before dragging to constrain." :
                  QString("Move constrained to %1 axis.").arg(QChar('X' + moveAxis_)));
