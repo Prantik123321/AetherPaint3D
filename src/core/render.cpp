@@ -1,4 +1,7 @@
 #include "render.h"
+#include "default_environment.h"
+
+#include <string_view>
 #include "noise.h"
 
 #include <cmath>
@@ -49,13 +52,35 @@ void Camera::frame(const Mesh& m) {
 }
 
 const std::vector<std::string>& environmentPresetNames() {
-    static const std::vector<std::string> n = {"Studio", "Daylight Sky", "Sunset", "Night"};
+    static const std::vector<std::string> n = {"Studio", "Daylight Sky", "Sunset", "Night", "Sunflowers Puresky"};
     return n;
 }
 
 void Environment::load() {
     if (!hdrPath.empty()) {
         image = std::make_shared<ImageF>(loadHdr(pathFromUtf8(hdrPath)));
+        return;
+    }
+    if (preset == 4) {
+        static const std::vector<uint8_t> embedded = [] {
+            constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            std::vector<uint8_t> out;
+            uint32_t value = 0;
+            int bits = -8;
+            for (unsigned char c : detail::kSunflowersHdrBase64) {
+                if (c == '=') break;
+                const size_t at = alphabet.find(char(c));
+                if (at == std::string_view::npos) continue;
+                value = (value << 6) | uint32_t(at);
+                bits += 6;
+                if (bits >= 0) {
+                    out.push_back(uint8_t((value >> bits) & 255u));
+                    bits -= 8;
+                }
+            }
+            return out;
+        }();
+        image = std::make_shared<ImageF>(loadHdrMemory(embedded.data(), embedded.size()));
         return;
     }
     auto img = std::make_shared<ImageF>(256, 128);
@@ -256,8 +281,11 @@ RenderResult renderScene(const RenderScene& sc, const RenderSettings& s, std::at
     const vec3 eye = sc.camera.position(), fwd = glm::normalize(sc.camera.target - eye);
     const vec3 right = glm::normalize(glm::cross(fwd, vec3(0, 1, 0))), up = glm::cross(right, fwd);
     const float focus = s.focus > 0 ? s.focus : sc.camera.distance;
-    const unsigned threads = std::max(1u, std::thread::hardware_concurrency() > 2 ? std::thread::hardware_concurrency() - 1
-                                                                                : std::thread::hardware_concurrency());
+    // Keep one logical core free for the UI/driver on low-end machines.
+    // A small cap avoids oversubscribing older dual/quad-core laptops and
+    // reduces memory-bandwidth contention during interactive painting.
+    const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+    const unsigned threads = std::min(4u, std::max(1u, hw > 1 ? hw - 1 : 1u));
     for (int pass = 0; pass < s.samples && !cancel; ++pass) {
         std::atomic<int> nextRow{0};
         auto work = [&] {

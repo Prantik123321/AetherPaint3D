@@ -12,8 +12,8 @@
 ## Not implemented
 - UV unwrapping (models must arrive with UVs); UDIMs
 - Transform gizmos; selection outlines (the selected part gets a wireframe overlay)
-- Shadows and AO computation in the viewport (Render Studio has ray-traced ones;
-  the AO channel is painted or loaded, not baked)
+- Viewport shadow maps currently support the first directional light only; ambient
+  occlusion is not computed (the AO channel is painted or loaded, not baked)
 - EXR; 16-bit texture export; a colour-space choice on export
 - Import of embedded textures and of non-base-colour maps (a warning is shown)
 - A separate "mask layer" type: masks belong to individual layers
@@ -32,4 +32,8 @@
 - Undo keeps 15 steps (Low-End) or 40; changing texture size clears it.
 - Two running instances share one autosave file.
 - STL and PLY export do not preserve UVs reliably.
-- The viewport uses an approximate environment lighting model; Render Studio differs.
+- The viewport uses an approximate real-time environment/PBR model; Render Studio
+  uses the separate path tracer and can produce different results.
+- The bundled Sunflowers Puresky preview is a compact 32x16 HDRI for low memory use;
+  full-resolution OpenEXR import is not supported. Use a converted Radiance .hdr file
+  for a higher-resolution custom environment.

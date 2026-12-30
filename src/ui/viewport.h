@@ -60,12 +60,13 @@ private:
     void cleanup();
 
     Document& doc_;
-    std::unique_ptr<QOpenGLShaderProgram> mesh_, sky_, line_;
-    GLuint vao_ = 0, vbo_ = 0, ebo_ = 0, lineVao_ = 0, lineVbo_ = 0, emptyVao_ = 0, envTex_ = 0;
+    std::unique_ptr<QOpenGLShaderProgram> mesh_, sky_, line_, ground_, depth_;
+    GLuint vao_ = 0, vbo_ = 0, ebo_ = 0, lineVao_ = 0, lineVbo_ = 0, emptyVao_ = 0, envTex_ = 0, groundVao_ = 0, groundVbo_ = 0, shadowTex_ = 0, shadowFbo_ = 0;
     std::vector<std::array<GLuint, ChannelCount>> textures_;
     std::vector<std::pair<uint32_t, uint32_t>> matRanges_, partRanges_; // first index, count
     std::vector<uint32_t> matOfPart_;
     std::vector<std::pair<Rect, uint32_t>> dirty_;
+    bool shadowReady_ = false;
     bool ok_ = false, meshDirty_ = true, texturesDirty_ = true, envDirty_ = true, spaceDown_ = false, tablet_ = false;
     Drag drag_ = Drag::None;
     QPointF last_;

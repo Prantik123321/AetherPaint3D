@@ -109,7 +109,7 @@ void exportModel(const Mesh& m, const fs::path& p, const std::map<std::string, s
     else if (e == ".gltf") fmt = "gltf2";
     else if (e == ".glb") fmt = "glb2";
     else if (e == ".stl") fmt = "stlb";
-    else if (e == ".ply") fmt = "plyb";
+    else if (e == ".ply") fmt = "ply";
     else throw std::runtime_error("Unsupported export format: " + e);
 
     aiScene scene; // aiScene's destructor releases everything allocated below
