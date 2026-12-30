@@ -262,25 +262,43 @@ void MainWindow::buildDocks() {
         }
     });
 
-    // Assets: smart materials and environments
+    // Assets: selectable smart materials with an explicit Apply action.
     auto* assets = new QWidget;
     auto* av = new QVBoxLayout(assets);
-    av->addWidget(new QLabel("Smart materials (double-click)"));
+    av->addWidget(new QLabel("Smart materials"));
     auto* mats = new QListWidget;
+    mats->setSelectionMode(QAbstractItemView::SingleSelection);
     for (const auto& n : smartMaterialNames()) mats->addItem(qs(n));
-    av->addWidget(mats);
-    QObject::connect(mats, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* i) {
+    mats->setCurrentRow(0);
+    av->addWidget(mats, 1);
+    auto applySelectedMaterial = [this, mats] {
+        auto* item = mats->currentItem();
+        if (!item) {
+            doc_.say("Select a smart material first.");
+            return;
+        }
+        if (!doc_.project.mesh.hasUV) {
+            QMessageBox::information(this, "Smart material", "This model has no UV coordinates. Smart materials need a UV-mapped model.");
+            return;
+        }
         QApplication::setOverrideCursor(Qt::WaitCursor);
+        bool checkpointed = false;
         try {
             doc_.checkpoint();
-            applySmartMaterial(doc_.textures(), doc_.project.mesh, uint32_t(doc_.set), i->text().toStdString());
+            checkpointed = true;
+            applySmartMaterial(doc_.textures(), doc_.project.mesh, uint32_t(doc_.set), item->text().toStdString());
             doc_.selectTop();
             doc_.layersChanged();
+            doc_.say("Applied " + item->text() + ".");
         } catch (const std::exception& e) {
-            doc_.undo();
+            if (checkpointed) doc_.undo();
             fail("Smart material", e);
         }
         QApplication::restoreOverrideCursor();
+    };
+    addButton(av, "Apply selected material", applySelectedMaterial);
+    QObject::connect(mats, &QListWidget::itemDoubleClicked, this, [applySelectedMaterial](QListWidgetItem*) {
+        applySelectedMaterial();
     });
     addButton(av, "Save my material…", [this] {
         const QString f = QFileDialog::getSaveFileName(this, "Save material", "material.apmat", "Material (*.apmat)");
@@ -508,7 +526,7 @@ void MainWindow::buildActions() {
         QObject::connect(a, &QAction::toggled, this, fn);
     };
     toggle("Wireframe", QKeySequence("W"), false, [this](bool v) { viewport_->wireframe = v; viewport_->update(); });
-    toggle("Grid and axes", QKeySequence("G"), true, [this](bool v) { viewport_->grid = v; viewport_->update(); });
+    toggle("Grid and axes", QKeySequence("Ctrl+G"), true, [this](bool v) { viewport_->grid = v; viewport_->update(); });
     toggle("Show UV overlaps", {}, false, [this](bool v) { uv_->showOverlaps = v; uv_->update(); });
     act(view, "Viewport background…", {}, [this] {
         const QColor c = QColorDialog::getColor(viewport_->background, this);
@@ -527,7 +545,7 @@ void MainWindow::buildActions() {
         QMessageBox::information(this, "Controls",
             "Left drag: paint\nRight drag, Alt+drag or Space+drag: orbit\nMiddle drag or Shift+right drag: pan\n"
             "Wheel / two-finger scroll: zoom\nCtrl+click with the Clone brush: set source\n[ and ]: brush size\n"
-            "F: focus, Home: reset camera, O: orthographic, W: wireframe, G: grid");
+            "F: focus, Home: reset camera, O: orthographic, W: wireframe, Ctrl+G: grid, G then drag: move, X/Y/Z: constrain move");
     });
     act(help, "About", {}, [this] {
         QMessageBox::about(this, "AetherPaint3D", "AetherPaint3D 0.1.0\nNative C++20 texture painting.\nBuilt with Qt (LGPLv3), Assimp, GLM and stb.");
@@ -788,7 +806,7 @@ void MainWindow::refreshLights() {
         rebuild();
     });
     addButton(v, "Import HDRI…", [=, this] {
-        const QString f = QFileDialog::getOpenFileName(this, "HDRI (equirectangular)", {}, "Environment (*.hdr *.png *.jpg)");
+        const QString f = QFileDialog::getOpenFileName(this, "HDRI (equirectangular)", {}, "Environment (*.exr *.hdr *.png *.jpg)");
         if (f.isEmpty()) return;
         doc_.project.env.hdrPath = f.toStdString();
         reload();

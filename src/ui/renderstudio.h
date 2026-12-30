@@ -36,7 +36,7 @@ private:
     QComboBox* size_;
     QSpinBox *width_, *height_, *samples_, *bounces_;
     QDoubleSpinBox *exposure_, *aperture_, *focus_, *bloom_, *fov_;
-    QCheckBox *transparent_, *shadows_, *filmic_, *ortho_;
+    QCheckBox *transparent_, *shadows_, *filmic_, *ortho_, *denoise_;
     QLabel* preview_;
     QProgressBar* progress_;
     QPushButton *render_, *quick_, *cancel_;

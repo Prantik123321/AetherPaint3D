@@ -10,7 +10,7 @@ namespace ap {
 
 enum class BrushKind {
     Basic, Soft, Hard, Airbrush, Pencil, Eraser, Smudge, Blur, Sharpen, Clone,
-    Spray, Noise, Texture, Stamp, EdgeWear, Height, NormalDetail, Grunge, Dirt, Metallic, Count
+    Spray, Noise, Texture, Stamp, EdgeWear, Height, NormalDetail, Grunge, Dirt, Metallic, Cloud, Count
 };
 const char* brushName(BrushKind k);
 const char* brushCategory(BrushKind k);

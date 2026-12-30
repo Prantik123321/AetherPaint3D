@@ -5,6 +5,7 @@
 #include <QString>
 #include <deque>
 #include <functional>
+#include <optional>
 
 namespace ap {
 
@@ -56,6 +57,12 @@ struct Document {
         redo_.clear();
         modified = true;
     }
+    void checkpointMesh() {
+        undo_.push_back({set, textures().layers, textures().nextId, project.mesh});
+        while (int(undo_.size()) > undoLimit) undo_.pop_front();
+        redo_.clear();
+        modified = true;
+    }
     void clearHistory() { undo_.clear(); redo_.clear(); }
     bool undo() { return step(undo_, redo_); }
     bool redo() { return step(redo_, undo_); }
@@ -71,15 +78,22 @@ struct Document {
     }
 
 private:
-    struct State { int set; std::vector<Layer> layers; uint64_t nextId; };
+    struct State { int set; std::vector<Layer> layers; uint64_t nextId; std::optional<Mesh> mesh; };
     bool step(std::deque<State>& from, std::deque<State>& to) {
         if (from.empty() || painter.active()) return false;
         State s = std::move(from.back());
         from.pop_back();
         set = s.set;
-        to.push_back({set, textures().layers, textures().nextId});
+        to.push_back({set, textures().layers, textures().nextId,
+                      s.mesh ? std::optional<Mesh>(project.mesh) : std::nullopt});
         textures().layers = std::move(s.layers);
         textures().nextId = s.nextId;
+        if (s.mesh) {
+            project.mesh = std::move(*s.mesh);
+            bvh.build(project.mesh);
+            painter.setMesh(&project.mesh, &bvh);
+            if (onProject) onProject();
+        }
         if (!textures().find(layer)) selectTop();
         layersChanged();
         return true;

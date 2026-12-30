@@ -66,6 +66,7 @@ RenderStudio::RenderStudio(Document& doc) : doc_(doc) {
     transparent_ = check("Transparent background", false);
     shadows_ = check("Shadows", true);
     filmic_ = check("Filmic tone mapping", true);
+    denoise_ = check("Denoise render (edge-aware)", true);
     QObject::connect(size_, &QComboBox::currentIndexChanged, this, [this](int i) {
         const int v[] = {512, 1024, 2048, 4096};
         if (i >= 0 && i < 4) { width_->setValue(v[i]); height_->setValue(v[i]); }
@@ -146,6 +147,7 @@ RenderSettings RenderStudio::settings() const {
     s.transparent = transparent_->isChecked();
     s.shadows = shadows_->isChecked();
     s.filmic = filmic_->isChecked();
+    s.denoise = denoise_->isChecked();
     return s;
 }
 

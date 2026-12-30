@@ -1,10 +1,11 @@
 {
   "name": "aetherpaint3d",
   "version-string": "0.1.0",
-  "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
+  "builtin-baseline": "bf8c3105149b710563c4aaadd33716386ca6213d",
   "dependencies": [
     "assimp",
     "glm",
+    "openexr",
     "stb",
     {
       "name": "qtbase",

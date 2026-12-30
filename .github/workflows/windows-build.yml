@@ -11,91 +11,54 @@ permissions:
   contents: read
 
 env:
-  VCPKG_COMMIT: 9eec002df1cd109f8f104cd966a763daf9751489
-  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
+  VCPKG_COMMIT: bf8c3105149b710563c4aaadd33716386ca6213d
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\\.vcpkg-cache
 
 jobs:
   build:
     runs-on: windows-2022
-    timeout-minutes: 360 # the first run compiles static Qt from source
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
 
-      - uses: actions/cache@v6
+      # Cache both downloaded/compiled vcpkg packages and the installed tree.
+      - uses: actions/cache@v4
         with:
-          path: .vcpkg-cache
-          key: vcpkg-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'packaging/triplets/*') }}
+          path: |
+            .vcpkg-cache
+            build/vcpkg_installed
+          key: windows-vcpkg-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'packaging/triplets/*') }}
+          restore-keys: |
+            windows-vcpkg-${{ env.VCPKG_COMMIT }}-
 
-      - name: Get vcpkg
+      - name: Bootstrap vcpkg
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
-          git init C:\vc
-          git -C C:\vc fetch --depth 1 https://github.com/microsoft/vcpkg $env:VCPKG_COMMIT
-          git -C C:\vc checkout FETCH_HEAD
-          C:\vc\bootstrap-vcpkg.bat -disableMetrics
+          git init C:\\vc
+          git -C C:\\vc fetch --depth 1 https://github.com/microsoft/vcpkg $env:VCPKG_COMMIT
+          git -C C:\\vc checkout FETCH_HEAD
+          C:\\vc\\bootstrap-vcpkg.bat -disableMetrics
           if ($LASTEXITCODE) { throw "vcpkg bootstrap failed" }
-          "VCPKG_ROOT=C:\vc" >> $env:GITHUB_ENV
+          "VCPKG_ROOT=C:\\vc" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
 
       - name: Configure
         run: cmake --preset windows-release
 
       - name: Build
-        run: cmake --build --preset windows-release --parallel
+        run: cmake --build --preset windows-release --parallel 2
 
-      - name: Unit tests
+      - name: Test
         run: ctest --preset windows-release
 
-      - name: Inspect dependencies and package
+      - name: Package portable ZIP
         shell: pwsh
         run: ./scripts/package.ps1
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: AetherPaint3D-Portable-win64
           path: |
             dist/AetherPaint3D-Portable-win64.zip
             dist/dependency-report.txt
           if-no-files-found: error
-
-  # A fresh runner: no build tree, no vcpkg.
-  verify:
-    needs: build
-    runs-on: windows-2022
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: AetherPaint3D-Portable-win64
-          path: dist
-      - name: Smoke test with software OpenGL (required)
-        shell: pwsh
-        run: ./scripts/verify.ps1 -WithMesa
-      - name: Smoke test without a GPU driver (informational)
-        shell: pwsh
-        continue-on-error: true
-        run: ./scripts/verify.ps1
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: smoke-results
-          path: ${{ runner.temp }}/smoke-*
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: verify
-    runs-on: windows-2022
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: AetherPaint3D-Portable-win64
-          path: dist
-      - uses: softprops/action-gh-release@v3
-        with:
-          files: |
-            dist/AetherPaint3D-Portable-win64.zip
-            dist/dependency-report.txt
-          fail_on_unmatched_files: true

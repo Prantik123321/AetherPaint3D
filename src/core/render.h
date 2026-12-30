@@ -30,7 +30,7 @@ struct Light {
 
 const std::vector<std::string>& environmentPresetNames();
 struct Environment {
-    int preset = 0;
+    int preset = 4;
     std::string hdrPath; // UTF-8; overrides the preset when set
     std::shared_ptr<ImageF> image;
     float rotation = 0, intensity = 1;
@@ -44,7 +44,7 @@ struct RenderSettings {
     float exposure = 0;           // stops
     float aperture = 0, focus = 0; // depth of field; focus 0 = camera target
     float bloom = 0;
-    bool transparent = false, shadows = true, filmic = true;
+    bool transparent = false, shadows = true, filmic = true, denoise = true;
     glm::vec3 background{0.08f, 0.09f, 0.11f}; // used when the environment is hidden
 };
 

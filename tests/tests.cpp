@@ -309,8 +309,11 @@ static void modelRoundTrip() {
     for (const char* e : {"obj", "gltf", "glb", "stl", "ply"}) {
         const fs::path p = dir / (std::string("cube.") + e);
         try {
+            std::printf("  model: exporting %s\\n", e); std::fflush(stdout);
             exportModel(cube, p);
+            std::printf("  model: importing %s\\n", e); std::fflush(stdout);
             const ImportResult r = importModel(p);
+            std::printf("  model: imported %s\\n", e); std::fflush(stdout);
             CHECK(r.mesh.triCount() == 12);
             if (std::string(e) != "stl" && std::string(e) != "ply") {
                 CHECK(r.mesh.hasUV);

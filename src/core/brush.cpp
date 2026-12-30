@@ -12,7 +12,7 @@ using glm::vec4;
 
 const char* brushName(BrushKind k) {
     static const char* n[] = {"Basic", "Soft", "Hard", "Airbrush", "Pencil", "Eraser", "Smudge", "Blur", "Sharpen", "Clone",
-                              "Spray", "Noise", "Texture", "Stamp", "Edge Wear", "Height", "Normal Detail", "Grunge", "Dirt", "Metallic"};
+                              "Spray", "Noise", "Texture", "Stamp", "Edge Wear", "Height", "Normal Detail", "Grunge", "Dirt", "Metallic", "Cloud"};
     return n[int(k)];
 }
 
@@ -20,7 +20,7 @@ const char* brushCategory(BrushKind k) {
     switch (k) {
     case BrushKind::Basic: case BrushKind::Soft: case BrushKind::Hard: case BrushKind::Airbrush: case BrushKind::Pencil: return "Painting";
     case BrushKind::Eraser: case BrushKind::Smudge: case BrushKind::Blur: case BrushKind::Sharpen: case BrushKind::Clone: return "Editing";
-    case BrushKind::Spray: case BrushKind::Noise: case BrushKind::Texture: case BrushKind::Stamp: return "Effects";
+    case BrushKind::Spray: case BrushKind::Noise: case BrushKind::Texture: case BrushKind::Stamp: case BrushKind::Cloud: return "Effects";
     case BrushKind::Height: case BrushKind::NormalDetail: case BrushKind::Metallic: return "Surface";
     default: return "Weathering";
     }
@@ -63,6 +63,12 @@ Brush brushPreset(BrushKind k) {
     case BrushKind::Metallic:
         b.channels = (1u << BaseColor) | (1u << Roughness) | (1u << Metallic);
         b.value[BaseColor] = {0.72f, 0.74f, 0.78f, 1}; b.value[Roughness] = vec4(vec3(0.28f), 1); b.value[Metallic] = vec4(1);
+        break;
+    case BrushKind::Cloud:
+        b.radius = 0.28f; b.hardness = 0.12f; b.flow = 0.32f; b.spacing = 0.22f;
+        b.jitter = 0.18f; b.scatter = 0.12f;
+        b.channels = 1u << BaseColor;
+        b.value[BaseColor] = {0.78f, 0.82f, 0.9f, 1};
         break;
     default: break;
     }
@@ -403,6 +409,12 @@ Rect Painter::dab(const Hit& hit, float pressure) {
                     break;
                 }
                 case BrushKind::Noise: w *= glm::smoothstep(0.35f, 0.65f, noise3(g.pos * brush_.texScale * 6.f)); break;
+                case BrushKind::Cloud: {
+                    const float broad = fbm(g.pos * brush_.texScale * 1.15f, 5);
+                    const float wisps = fbm(g.pos * brush_.texScale * 3.8f + vec3(17.3f, 4.1f, 9.7f), 3);
+                    w *= glm::smoothstep(0.34f, 0.72f, broad * 0.72f + wisps * 0.28f);
+                    break;
+                }
                 case BrushKind::Stamp:
                     if (brush_.alpha) {
                         const bool in2 = std::abs(local.x) < 1 && std::abs(local.y) < 1;

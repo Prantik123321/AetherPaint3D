@@ -18,6 +18,7 @@ endif()
 
 find_package(assimp CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
+find_package(OpenEXR CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 find_path(STB_INCLUDE_DIR stb_image.h PATH_SUFFIXES stb REQUIRED)
 
@@ -32,7 +33,7 @@ add_library(apcore STATIC
   src/core/project.cpp)
 target_include_directories(apcore PUBLIC src)
 target_include_directories(apcore SYSTEM PRIVATE ${STB_INCLUDE_DIR})
-target_link_libraries(apcore PUBLIC glm::glm assimp::assimp Threads::Threads)
+target_link_libraries(apcore PUBLIC glm::glm assimp::assimp Threads::Threads OpenEXR::OpenEXR)
 
 if(AP_BUILD_APP)
   find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGL OpenGLWidgets)

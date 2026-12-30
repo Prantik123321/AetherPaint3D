@@ -1,4 +1,7 @@
 #include "render.h"
+#include "default_environment.h"
+
+#include <string_view>
 #include "noise.h"
 
 #include <cmath>
@@ -49,13 +52,35 @@ void Camera::frame(const Mesh& m) {
 }
 
 const std::vector<std::string>& environmentPresetNames() {
-    static const std::vector<std::string> n = {"Studio", "Daylight Sky", "Sunset", "Night"};
+    static const std::vector<std::string> n = {"Studio", "Daylight Sky", "Sunset", "Night", "Sunflowers Puresky"};
     return n;
 }
 
 void Environment::load() {
     if (!hdrPath.empty()) {
         image = std::make_shared<ImageF>(loadHdr(pathFromUtf8(hdrPath)));
+        return;
+    }
+    if (preset == 4) {
+        static const std::vector<uint8_t> embedded = [] {
+            constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            std::vector<uint8_t> out;
+            uint32_t value = 0;
+            int bits = -8;
+            for (unsigned char c : detail::kSunflowersHdrBase64) {
+                if (c == '=') break;
+                const size_t at = alphabet.find(char(c));
+                if (at == std::string_view::npos) continue;
+                value = (value << 6) | uint32_t(at);
+                bits += 6;
+                if (bits >= 0) {
+                    out.push_back(uint8_t((value >> bits) & 255u));
+                    bits -= 8;
+                }
+            }
+            return out;
+        }();
+        image = std::make_shared<ImageF>(loadHdrMemory(embedded.data(), embedded.size()));
         return;
     }
     auto img = std::make_shared<ImageF>(256, 128);
@@ -256,8 +281,11 @@ RenderResult renderScene(const RenderScene& sc, const RenderSettings& s, std::at
     const vec3 eye = sc.camera.position(), fwd = glm::normalize(sc.camera.target - eye);
     const vec3 right = glm::normalize(glm::cross(fwd, vec3(0, 1, 0))), up = glm::cross(right, fwd);
     const float focus = s.focus > 0 ? s.focus : sc.camera.distance;
-    const unsigned threads = std::max(1u, std::thread::hardware_concurrency() > 2 ? std::thread::hardware_concurrency() - 1
-                                                                                : std::thread::hardware_concurrency());
+    // Keep one logical core free for the UI/driver on low-end machines.
+    // A small cap avoids oversubscribing older dual/quad-core laptops and
+    // reduces memory-bandwidth contention during interactive painting.
+    const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+    const unsigned threads = std::min(4u, std::max(1u, hw > 1 ? hw - 1 : 1u));
     for (int pass = 0; pass < s.samples && !cancel; ++pass) {
         std::atomic<int> nextRow{0};
         auto work = [&] {
@@ -298,9 +326,34 @@ RenderResult renderScene(const RenderScene& sc, const RenderSettings& s, std::at
     return res;
 }
 
+// Edge-aware HDR denoising for low-sample path-traced renders. This is a
+// lightweight CPU bilateral filter, not a neural/OIDN denoiser; it preserves
+// strong luminance edges while suppressing isolated Monte-Carlo noise.
+static std::vector<vec3> denoiseHdr(const std::vector<vec3>& input, int w, int h) {
+    if (w < 3 || h < 3) return input;
+    std::vector<vec3> output(input.size());
+    constexpr int radius = 2;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+        const vec3 center = input[size_t(y) * w + x];
+        vec3 sum(0); float weights = 0;
+        for (int oy = -radius; oy <= radius; ++oy) for (int ox = -radius; ox <= radius; ++ox) {
+            const int sx = glm::clamp(x + ox, 0, w - 1), sy = glm::clamp(y + oy, 0, h - 1);
+            const vec3 sample = input[size_t(sy) * w + sx];
+            const float spatial = std::exp(-float(ox * ox + oy * oy) / 4.0f);
+            const float delta = glm::length(sample - center);
+            const float range = std::exp(-delta / (0.08f + 0.12f * glm::length(center)));
+            const float weight = spatial * range;
+            sum += sample * weight; weights += weight;
+        }
+        output[size_t(y) * w + x] = weights > 1e-6f ? sum / weights : center;
+    }
+    return output;
+}
+
 Image8 tonemap(const RenderResult& r, const RenderSettings& s) {
     const int w = r.hdr.w, h = r.hdr.h;
     std::vector<vec3> c(r.hdr.px);
+    if (s.denoise) c = denoiseHdr(c, w, h);
     const float ev = std::pow(2.f, s.exposure);
     for (auto& p : c) p *= ev;
     if (s.bloom > 0) { // separable blur of the over-bright part, on a quarter-size buffer
