@@ -116,6 +116,42 @@ uniform mat4 mvp; out vec3 c; void main(){ c=aColor; gl_Position=mvp*vec4(aPos,1
 static const char* kLineFs = R"(#version 330 core
 in vec3 c; out vec4 frag; void main(){ frag=vec4(c,1.0); })";
 
+static const char* kGroundVs = R"(#version 330 core
+layout(location=0) in vec3 aPos;
+uniform mat4 mvp;
+out vec3 P;
+void main(){ P=aPos; gl_Position=mvp*vec4(aPos,1.0); })";
+
+static const char* kGroundFs = R"(#version 330 core
+in vec3 P; out vec4 frag;
+uniform sampler2D envMap;
+uniform vec3 eye, shadowCenter;
+uniform vec2 shadowRadius;
+uniform float envRot, envIntensity, exposure;
+const float PI=3.14159265;
+vec3 env(vec3 d, float lod){
+  float u=atan(d.x,-d.z)/(2.0*PI)+0.5+envRot;
+  float v=acos(clamp(d.y,-1.0,1.0))/PI;
+  return textureLod(envMap,vec2(u,v),lod).rgb*envIntensity;
+}
+void main(){
+  vec3 N=vec3(0.0,1.0,0.0), V=normalize(eye-P);
+  vec3 R=reflect(-V,N);
+  vec3 diffuse=env(N,4.0)*vec3(0.20,0.21,0.23);
+  vec3 spec=env(R,4.0)*0.16;
+  vec2 q=(P.xz-shadowCenter.xz)/max(shadowRadius,vec2(0.001));
+  float contact=exp(-dot(q,q)*3.2);
+  float nearContact=exp(-dot(q,q)*18.0);
+  vec3 color=(diffuse+spec)*(1.0-0.38*contact-0.22*nearContact);
+  vec2 cell=abs(fract(P.xz*0.5)-0.5);
+  vec2 fw=fwidth(P.xz*0.5);
+  float line=1.0-min(min(cell.x/max(fw.x,1e-5),cell.y/max(fw.y,1e-5)),1.0);
+  color=mix(color,vec3(0.28,0.31,0.35)*exp2(exposure),line*0.10);
+  color*=exp2(exposure);
+  color=(color*(2.51*color+0.03))/(color*(2.43*color+0.59)+0.14);
+  frag=vec4(pow(clamp(color,0.0,1.0),vec3(1.0/2.2)),1.0);
+})";
+
 Viewport::Viewport(Document& doc, QWidget* parent) : QOpenGLWidget(parent), doc_(doc) {
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
@@ -137,14 +173,15 @@ void Viewport::cleanup() {
     makeCurrent();
     for (auto& set : textures_) glDeleteTextures(ChannelCount, set.data());
     glDeleteTextures(1, &envTex_);
-    const GLuint buffers[] = {vbo_, ebo_, lineVbo_};
-    glDeleteBuffers(3, buffers);
-    const GLuint arrays[] = {vao_, lineVao_, emptyVao_};
-    glDeleteVertexArrays(3, arrays);
+    const GLuint buffers[] = {vbo_, ebo_, lineVbo_, groundVbo_};
+    glDeleteBuffers(4, buffers);
+    const GLuint arrays[] = {vao_, lineVao_, emptyVao_, groundVao_};
+    glDeleteVertexArrays(4, arrays);
     textures_.clear();
     mesh_.reset();
     sky_.reset();
     line_.reset();
+    ground_.reset();
     doneCurrent();
     ok_ = false;
 }
@@ -168,11 +205,14 @@ void Viewport::initializeGL() {
     mesh_ = build(kMeshVs, kMeshFs);
     sky_ = build(kSkyVs, kSkyFs);
     line_ = build(kLineVs, kLineFs);
-    ok_ = mesh_ && sky_ && line_;
+    ground_ = build(kGroundVs, kGroundFs);
+    ok_ = mesh_ && sky_ && line_ && ground_;
     if (ok_) {
         glGenVertexArrays(1, &vao_);
         glGenVertexArrays(1, &lineVao_);
         glGenVertexArrays(1, &emptyVao_);
+        glGenVertexArrays(1, &groundVao_);
+        glGenBuffers(1, &groundVbo_);
         glGenBuffers(1, &vbo_);
         glGenBuffers(1, &ebo_);
         glGenBuffers(1, &lineVbo_);
@@ -331,6 +371,40 @@ void Viewport::paintGL() {
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glDepthMask(GL_TRUE);
     }
+
+
+    // A persistent PBR floor is drawn in every workspace and viewport channel.
+    // Its soft contact occlusion keeps the model visually grounded on low-end GPUs.
+    glm::vec3 floorLo, floorHi;
+    doc_.project.mesh.bounds(floorLo, floorHi);
+    const glm::vec3 floorCenter = (floorLo + floorHi) * 0.5f;
+    const float modelSpan = std::max({floorHi.x-floorLo.x, floorHi.y-floorLo.y, floorHi.z-floorLo.z, 0.5f});
+    const float floorY = floorLo.y - modelSpan * 0.012f;
+    const float floorSize = std::clamp(modelSpan * 5.0f, 8.0f, 250.0f);
+    const float x0=floorCenter.x-floorSize, x1=floorCenter.x+floorSize;
+    const float z0=floorCenter.z-floorSize, z1=floorCenter.z+floorSize;
+    const float floorVertices[] = {
+        x0,floorY,z0, x1,floorY,z0, x1,floorY,z1,
+        x0,floorY,z0, x1,floorY,z1, x0,floorY,z1
+    };
+    ground_->bind();
+    glUniformMatrix4fv(ground_->uniformLocation("mvp"),1,GL_FALSE,glm::value_ptr(vp));
+    glUniform3fv(ground_->uniformLocation("eye"),1,&eye.x);
+    glUniform3fv(ground_->uniformLocation("shadowCenter"),1,&floorCenter.x);
+    glUniform2f(ground_->uniformLocation("shadowRadius"),
+                std::max((floorHi.x-floorLo.x)*0.72f,0.18f),
+                std::max((floorHi.z-floorLo.z)*0.72f,0.18f));
+    ground_->setUniformValue("envMap",8);
+    ground_->setUniformValue("envRot",env.rotation/360.f);
+    ground_->setUniformValue("envIntensity",env.intensity);
+    ground_->setUniformValue("exposure",exposure);
+    glBindVertexArray(groundVao_);
+    glBindBuffer(GL_ARRAY_BUFFER,groundVbo_);
+    glBufferData(GL_ARRAY_BUFFER,sizeof(floorVertices),floorVertices,GL_STREAM_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,3*sizeof(float),nullptr);
+    glDrawArrays(GL_TRIANGLES,0,6);
+    glBindVertexArray(0);
 
     mesh_->bind();
     glUniformMatrix4fv(mesh_->uniformLocation("mvp"), 1, GL_FALSE, glm::value_ptr(vp));
