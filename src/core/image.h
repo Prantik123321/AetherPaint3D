@@ -114,7 +114,7 @@ std::string pathUtf8(const fs::path& p);
 fs::path pathFromUtf8(const std::string& s);
 
 Image8 loadImage(const fs::path& p);               // png jpg bmp tga (and hdr, tonemapped)
-ImageF loadHdr(const fs::path& p);                 // Radiance .hdr, or any LDR image
+ImageF loadHdr(const fs::path& p);                 // Radiance .hdr, OpenEXR .exr, or any LDR image
 ImageF loadHdrMemory(const uint8_t* data, size_t size); // Decode embedded Radiance HDR bytes
 void saveImage(const fs::path& p, const Image8& img); // png jpg bmp tga hdr
 void saveHdr(const fs::path& p, const ImageF& img);
