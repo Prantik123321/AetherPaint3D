@@ -4,7 +4,8 @@
   "builtin-baseline": "bf8c3105149b710563c4aaadd33716386ca6213d",
   "dependencies": [
     "assimp",
-    "glm",\n    "openexr",
+    "glm",
+    "openexr",
     "stb",
     {
       "name": "qtbase",
