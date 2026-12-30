@@ -77,9 +77,16 @@ private:
         State s = std::move(from.back());
         from.pop_back();
         set = s.set;
-        to.push_back({set, textures().layers, textures().nextId});
+        to.push_back({set, textures().layers, textures().nextId,
+                      s.mesh ? std::optional<Mesh>(project.mesh) : std::nullopt});
         textures().layers = std::move(s.layers);
         textures().nextId = s.nextId;
+        if (s.mesh) {
+            project.mesh = std::move(*s.mesh);
+            bvh.build(project.mesh);
+            painter.setMesh(&project.mesh, &bvh);
+            if (onProject) onProject();
+        }
         if (!textures().find(layer)) selectTop();
         layersChanged();
         return true;
