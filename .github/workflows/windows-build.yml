@@ -40,6 +40,7 @@ jobs:
           C:\\vc\\bootstrap-vcpkg.bat -disableMetrics
           if ($LASTEXITCODE) { throw "vcpkg bootstrap failed" }
           "VCPKG_ROOT=C:\\vc" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
 
       - name: Configure
         run: cmake --preset windows-release
