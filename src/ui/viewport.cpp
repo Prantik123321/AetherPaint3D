@@ -574,6 +574,32 @@ void Viewport::paintGL() {
     glActiveTexture(GL_TEXTURE9);
     glBindTexture(GL_TEXTURE_2D,0);
     glActiveTexture(GL_TEXTURE0);
+
+    // Blender-style orientation gizmo: screen-space X/Y/Z axes stay visible
+    // in every workspace and follow the current orbit camera.
+    {
+        QPainter overlay(this);
+        overlay.setRenderHint(QPainter::Antialiasing, true);
+        const QPointF origin(width() - 58.0, 58.0);
+        const glm::mat4 viewRotation = cam.view();
+        const glm::vec3 axes[3] = {{1,0,0},{0,1,0},{0,0,1}};
+        const QColor colours[3] = {QColor(235,75,75), QColor(90,210,115), QColor(80,145,245)};
+        const char* labels[3] = {"X","Y","Z"};
+        overlay.setPen(QPen(QColor(20,22,28,190), 7, Qt::SolidLine, Qt::RoundCap));
+        overlay.setBrush(QColor(32,35,42,185));
+        overlay.drawEllipse(origin, 34, 34);
+        for (int i=0;i<3;++i) {
+            glm::vec3 d = glm::vec3(viewRotation * glm::vec4(axes[i],0.0f));
+            QPointF end = origin + QPointF(d.x * 27.0, -d.y * 27.0);
+            overlay.setPen(QPen(colours[i], 3.0, Qt::SolidLine, Qt::RoundCap));
+            overlay.drawLine(origin, end);
+            overlay.setBrush(colours[i]);
+            overlay.setPen(QPen(QColor(12,14,18), 1));
+            overlay.drawEllipse(end, 8, 8);
+            overlay.setPen(Qt::white);
+            overlay.drawText(QRectF(end.x()-7,end.y()-8,14,16),Qt::AlignCenter,labels[i]);
+        }
+    }
 }
 
 bool Viewport::pick(QPointF p, Hit& h) const {
@@ -614,6 +640,12 @@ void Viewport::press(QPointF p, Qt::MouseButton button, Qt::KeyboardModifiers mo
     pressure_ = pressure;
     if (button == Qt::MiddleButton || (button == Qt::RightButton && (mods & Qt::ShiftModifier))) drag_ = Drag::Pan;
     else if (button == Qt::RightButton || (mods & Qt::AltModifier) || spaceDown_) drag_ = Drag::Orbit;
+    else if (button == Qt::LeftButton && moveArmed_) {
+        doc_.checkpoint();
+        drag_ = Drag::Move;
+        doc_.say(moveAxis_ < 0 ? "Move: free axis. Press X, Y or Z before dragging to constrain." :
+                 QString("Move constrained to %1 axis.").arg(QChar('X' + moveAxis_)));
+    }
     else if (button == Qt::LeftButton && ok_) {
         Hit h;
         if ((mods & Qt::ControlModifier) && doc_.brush.kind == BrushKind::Clone) {
@@ -680,6 +712,19 @@ void Viewport::drag(QPointF p, float pressure) {
         c.target += (-right * float(d.x()) + up * float(d.y())) * k;
     } else if (drag_ == Drag::Paint) {
         paintSegment(last_, p, pressure);
+    } else if (drag_ == Drag::Move) {
+        const glm::mat4 v = c.view();
+        const glm::vec3 right(v[0][0], v[1][0], v[2][0]), up(v[0][1], v[1][1], v[2][1]);
+        const float k = c.distance * std::tan(glm::radians(c.fov) * 0.5f) * 2 / std::max(height(), 1);
+        glm::vec3 delta = (-right * float(d.x()) + up * float(d.y())) * k;
+        if (moveAxis_ >= 0) {
+            const glm::vec3 axis = moveAxis_ == 0 ? glm::vec3(1,0,0) : moveAxis_ == 1 ? glm::vec3(0,1,0) : glm::vec3(0,0,1);
+            delta = axis * glm::dot(delta, axis);
+        }
+        for (auto& vertex : doc_.project.mesh.v) vertex.p += delta;
+        doc_.bvh.build(doc_.project.mesh);
+        doc_.modified = true;
+        meshDirty_ = true;
     }
     last_ = p;
     Hit h;
@@ -694,7 +739,14 @@ void Viewport::release() {
         if (doc_.onLayers) doc_.onLayers();
     }
     airTimer_.stop();
+    if (drag_ == Drag::Move) {
+        meshDirty_ = true;
+        doc_.bvh.build(doc_.project.mesh);
+        doc_.say("Object moved.");
+    }
     drag_ = Drag::None;
+    moveArmed_ = false;
+    moveAxis_ = -1;
     update();
 }
 
@@ -719,6 +771,13 @@ void Viewport::wheelEvent(QWheelEvent* e) {
 
 void Viewport::keyPressEvent(QKeyEvent* e) {
     if (e->key() == Qt::Key_Space) spaceDown_ = true;
+    else if (e->key() == Qt::Key_G && drag_ == Drag::None) {
+        moveArmed_ = true; moveAxis_ = -1;
+        doc_.say("Move mode: drag with left mouse; press X, Y or Z to constrain.");
+    } else if (moveArmed_ && e->key() == Qt::Key_X) moveAxis_ = 0;
+    else if (moveArmed_ && e->key() == Qt::Key_Y) moveAxis_ = 1;
+    else if (moveArmed_ && e->key() == Qt::Key_Z) moveAxis_ = 2;
+    else if (e->key() == Qt::Key_Escape) { moveArmed_ = false; moveAxis_ = -1; doc_.say("Move cancelled."); update(); }
     else QOpenGLWidget::keyPressEvent(e);
 }
 void Viewport::keyReleaseEvent(QKeyEvent* e) {
