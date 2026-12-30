@@ -44,7 +44,7 @@ struct RenderSettings {
     float exposure = 0;           // stops
     float aperture = 0, focus = 0; // depth of field; focus 0 = camera target
     float bloom = 0;
-    bool transparent = false, shadows = true, filmic = true;
+    bool transparent = false, shadows = true, filmic = true, denoise = true;
     glm::vec3 background{0.08f, 0.09f, 0.11f}; // used when the environment is hidden
 };
 
