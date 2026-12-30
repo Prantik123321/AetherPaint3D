@@ -4,7 +4,8 @@
 
 #include <QString>
 #include <deque>
-#include <functional>\n#include <optional>
+#include <functional>
+#include <optional>
 
 namespace ap {
 
@@ -56,7 +57,13 @@ struct Document {
         redo_.clear();
         modified = true;
     }
-    void checkpointMesh() {\n        undo_.push_back({set, textures().layers, textures().nextId, project.mesh});\n        while (int(undo_.size()) > undoLimit) undo_.pop_front();\n        redo_.clear();\n        modified = true;\n    }\n    void clearHistory() { undo_.clear(); redo_.clear(); }
+    void checkpointMesh() {
+        undo_.push_back({set, textures().layers, textures().nextId, project.mesh});
+        while (int(undo_.size()) > undoLimit) undo_.pop_front();
+        redo_.clear();
+        modified = true;
+    }
+    void clearHistory() { undo_.clear(); redo_.clear(); }
     bool undo() { return step(undo_, redo_); }
     bool redo() { return step(redo_, undo_); }
 
