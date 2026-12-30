@@ -5,7 +5,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
-#include <limits>\n#include <OpenEXR/ImfRgbaFile.h>\n#include <OpenEXR/ImfArray.h>\n#include <Imath/ImathBox.h>
+#include <limits>
+#include <OpenEXR/ImfRgbaFile.h>
+#include <OpenEXR/ImfArray.h>
+#include <Imath/ImathBox.h>
 
 // Static: Assimp may carry its own copy of stb in static builds.
 #define STB_IMAGE_STATIC
