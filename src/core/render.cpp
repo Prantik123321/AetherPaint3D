@@ -326,9 +326,34 @@ RenderResult renderScene(const RenderScene& sc, const RenderSettings& s, std::at
     return res;
 }
 
+// Edge-aware HDR denoising for low-sample path-traced renders. This is a
+// lightweight CPU bilateral filter, not a neural/OIDN denoiser; it preserves
+// strong luminance edges while suppressing isolated Monte-Carlo noise.
+static std::vector<vec3> denoiseHdr(const std::vector<vec3>& input, int w, int h) {
+    if (w < 3 || h < 3) return input;
+    std::vector<vec3> output(input.size());
+    constexpr int radius = 2;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+        const vec3 center = input[size_t(y) * w + x];
+        vec3 sum(0); float weights = 0;
+        for (int oy = -radius; oy <= radius; ++oy) for (int ox = -radius; ox <= radius; ++ox) {
+            const int sx = glm::clamp(x + ox, 0, w - 1), sy = glm::clamp(y + oy, 0, h - 1);
+            const vec3 sample = input[size_t(sy) * w + sx];
+            const float spatial = std::exp(-float(ox * ox + oy * oy) / 4.0f);
+            const float delta = glm::length(sample - center);
+            const float range = std::exp(-delta / (0.08f + 0.12f * glm::length(center)));
+            const float weight = spatial * range;
+            sum += sample * weight; weights += weight;
+        }
+        output[size_t(y) * w + x] = weights > 1e-6f ? sum / weights : center;
+    }
+    return output;
+}
+
 Image8 tonemap(const RenderResult& r, const RenderSettings& s) {
     const int w = r.hdr.w, h = r.hdr.h;
     std::vector<vec3> c(r.hdr.px);
+    if (s.denoise) c = denoiseHdr(c, w, h);
     const float ev = std::pow(2.f, s.exposure);
     for (auto& p : c) p *= ev;
     if (s.bloom > 0) { // separable blur of the over-bright part, on a quarter-size buffer
