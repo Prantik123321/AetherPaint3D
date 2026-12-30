@@ -806,7 +806,7 @@ void MainWindow::refreshLights() {
         rebuild();
     });
     addButton(v, "Import HDRI…", [=, this] {
-        const QString f = QFileDialog::getOpenFileName(this, "HDRI (equirectangular)", {}, "Environment (*.hdr *.png *.jpg)");
+        const QString f = QFileDialog::getOpenFileName(this, "HDRI (equirectangular)", {}, "Environment (*.exr *.hdr *.png *.jpg)");
         if (f.isEmpty()) return;
         doc_.project.env.hdrPath = f.toStdString();
         reload();
